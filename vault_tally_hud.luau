@@ -1039,7 +1039,8 @@ local function render()
     layoutHeader()
 
     -- stat readouts
-    local kd = state.deaths > 0 and string.format("%.2f", state.kills / state.deaths) or EM
+    local kd = state.deaths > 0 and string.format("%.2f", state.kills / state.deaths)
+        or (state.kills > 0 and string.format("%.2f", state.kills) or EM)
     local kv, dv, hv = tostring(state.kills), tostring(state.deaths), tostring(state.headshots)
     if U.vals.kills.text ~= kv then runSet(U.vals.kills, kv) end
     if U.vals.deaths.text ~= dv then runSet(U.vals.deaths, dv) end
@@ -1115,10 +1116,28 @@ local myId = (LocalPlayer and LocalPlayer.UserId) or 0
 local myName = (LocalPlayer and LocalPlayer.Name) or ""
 local hookedRemote = nil
 local seeded = false
+local lastDeathAt = -10        -- dedupe deaths across Humanoid.Died + KillFeed
+local deathsHooked = false
 
 local function pushEvent(kind)
     state.events[#state.events + 1] = kind
     while #state.events > 200 do table.remove(state.events, 1) end
+end
+
+-- single entry point for a local death; dedupes so Died + KillFeed can't double-count
+local function registerDeath(killerName)
+    local now = os.clock()
+    if now - lastDeathAt < 1.5 then
+        -- already counted by the other source this death; just enrich the feed line
+        if killerName then state.feed = tostring(killerName) .. " " .. TRI .. " KILL " .. TRI .. " YOU" end
+        return false
+    end
+    lastDeathAt = now
+    state.deaths += 1
+    pushEvent("death")
+    state.feed = tostring(killerName or "ENEMY") .. " " .. TRI .. " KILL " .. TRI .. " YOU"
+    seeded = true
+    return true
 end
 
 local function handleKillFeed(data)
@@ -1142,10 +1161,7 @@ local function handleKillFeed(data)
                 changed = true
             end
             if isMyDeath and not entry.npc then
-                state.deaths += 1
-                pushEvent("death")
-                state.feed = tostring(entry.killer or "ENEMY") .. " " .. TRI .. " KILL " .. TRI .. " YOU"
-                changed = true
+                if registerDeath(entry.killer) then changed = true end
             end
         end
     end
@@ -1169,6 +1185,24 @@ local function hookRemote()
         hookedRemote = kf
         conns[#conns + 1] = conn
     end
+end
+
+-- Count deaths from the local Humanoid.Died event — reliable and independent of the
+-- KillFeed payload shape (which names the victim field differently than the killer one).
+local function hookDeaths()
+    if deathsHooked or not LocalPlayer then return end
+    deathsHooked = true
+    local function bindChar(char)
+        if not char then return end
+        local hum = char:FindFirstChildOfClass("Humanoid") or char:WaitForChild("Humanoid", 5)
+        if not hum then return end
+        conns[#conns + 1] = hum.Died:Connect(function()
+            if destroyed then return end
+            if registerDeath(nil) then render() end
+        end)
+    end
+    pcall(bindChar, LocalPlayer.Character)
+    conns[#conns + 1] = LocalPlayer.CharacterAdded:Connect(function(c) pcall(bindChar, c) end)
 end
 
 local function syncFromStats()
@@ -1237,6 +1271,7 @@ conns[#conns + 1] = RunService.RenderStepped:Connect(function()
     bridge.lastPoll = now
     if not bridge.enabled then return end
     hookRemote()
+    hookDeaths()
     syncFromStats()
     if hiddenNative == nil or (hiddenNative and hiddenNative.gui) then
         suppressNative("VaultSessionTracker")
