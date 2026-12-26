@@ -576,7 +576,7 @@ local function buildBar(innerX, innerY, bandDefs)
 end
 
 local barHealth = buildBar(149, 149, HEALTH_BANDS)
-local barArmor = buildBar(149, 173, ARMOR_BANDS)
+-- armor bar removed (Fust has no armor)
 
 -- Text layer (created after the shapes so it always draws above them).
 local titleRec = text("Vault | 0:0", 10, 12.3, 12.5, C.titleText, "left")
@@ -816,10 +816,10 @@ local function renderStats()
     -- the first row; PLAYER STATE (ADS, RELOADING or IDLE) and WEAPON each get
     -- a full-width row below. Combat hooks never replace STATUS.
     local stateValue, stateTone = playerState()
-    setStatCell(1, "VISIBLE", boolText(target.visible), boolTone(target.visible), STAT_FUST_X[1], STAT_FUST_END_X[1], STAT_FUST_Y[1])
-    setStatCell(2, "STATUS", target.status, boolTone(target.visible), STAT_FUST_X[2], STAT_FUST_END_X[2], STAT_FUST_Y[2])
-    setStatCell(3, "PLAYER STATE", stateValue, stateTone, STAT_FUST_X[3], STAT_FUST_END_X[3], STAT_FUST_Y[3])
-    setStatCell(4, "WEAPON", target.weapon, weaponTone(target.weapon), STAT_FUST_X[4], STAT_FUST_END_X[4], STAT_FUST_Y[4])
+    -- VISIBLE removed (STATUS already conveys exposed/covered)
+    setStatCell(1, "STATUS", target.status, boolTone(target.visible), STAT_FUST_X[1], STAT_FUST_END_X[1], STAT_FUST_Y[1])
+    setStatCell(2, "PLAYER STATE", stateValue, stateTone, STAT_FUST_X[2], STAT_FUST_END_X[2], STAT_FUST_Y[2])
+    setStatCell(3, "WEAPON", target.weapon, weaponTone(target.weapon), STAT_FUST_X[3], STAT_FUST_END_X[3], STAT_FUST_Y[3])
   end
 end
 
@@ -1116,7 +1116,6 @@ renderTarget = function()
 
   renderStats()
   renderBar(barHealth, target.health, target.maxHealth, C.barDarkHealth)
-  renderBar(barArmor, target.armor, target.maxArmor, C.barDarkArmor)
   requestAvatar(target.avatar)
 end
 
